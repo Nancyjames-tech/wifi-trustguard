@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ app_name }} – Dashboard</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        <path d="M8.5 11.5a5 5 0 0 1 7 0"/>
+                        <path d="M10.5 13.5a2.2 2.2 0 0 1 3 0"/>
+                        <circle cx="12" cy="15.7" r="0.6" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div>
+                    <p class="brand-title">{{ app_name }}</p>
+                    <p class="brand-subtitle">Mini-Project v{{ app_version }}</p>
+                </div>
+            </div>
+
+            <nav class="nav-section" aria-label="Project Modules">
+                <p class="nav-label">Project Modules</p>
+                {% for mod in modules %}
+                <button
+                    type="button"
+                    class="nav-item {% if mod.status == 'active' %}active{% else %}planned{% endif %}"
+                    data-module-number="{{ mod.number }}"
+                    data-module-name="{{ mod.name }}"
+                    data-module-status="{{ mod.status }}"
+                >
+                    <span class="nav-badge">{{ mod.number }}</span>
+                    <span class="nav-text">{{ mod.short_name }}</span>
+                    <span class="nav-dot {% if mod.status == 'active' %}dot-active{% endif %}"></span>
+                </button>
+                {% endfor %}
+            </nav>
+
+            <div class="sidebar-footer">
+                <p class="sidebar-note-title">Authorized Use Only</p>
+                <p class="sidebar-note-text">
+                    Assess only Wi-Fi networks you own or have explicit permission to inspect.
+                </p>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <div class="main-area">
+            <!-- Top Header Bar -->
+            <header class="topbar">
+                <div class="topbar-title-wrap">
+                    <h1 class="page-title">
+                        <span class="title-brand">Wi-Fi TrustGuard</span>
+                        <span class="title-sep" aria-hidden="true">&ndash;</span>
+                        <span class="title-desc">AI-Based Public Wi-Fi Risk Detection and Monitoring System</span>
+                    </h1>
+                </div>
+                <div class="topbar-right">
+                    <span class="status-pill" id="connectionPill">
+                        <span class="pulse-dot"></span>
+                        Server Ready
+                    </span>
+                    <span class="clock" id="liveClock">--:--:--</span>
+                </div>
+            </header>
+
+            <!-- Scrollable Content -->
+            <main class="content">
+                <!-- Feedback Toast / API Response Area -->
+                <div class="feedback-box hidden" id="feedbackBox" aria-live="polite"></div>
+
+                <!-- Summary Metric Cards -->
+                <section class="kpi-grid" aria-label="Dashboard Summary">
+                    <article class="kpi-card">
+                        <p class="kpi-label">Networks Detected</p>
+                        <p class="kpi-value" id="networksCount">{{ summary.networks_detected }}</p>
+                        <p class="kpi-meta" id="networksMeta">Live Windows WLAN scan count</p>
+                    </article>
+
+                    <article class="kpi-card">
+                        <p class="kpi-label">Open / Unsecured</p>
+                        <p class="kpi-value" id="openNetworksCount">{{ summary.open_networks }}</p>
+                        <p class="kpi-meta">No link-layer encryption detected</p>
+                    </article>
+
+                    <article class="kpi-card">
+                        <p class="kpi-label">Suspicious Indicators</p>
+                        <p class="kpi-value" id="suspiciousCount">{{ summary.suspicious_indicators }}</p>
+                        <p class="kpi-meta">Suspicious only (excl. caution &amp; info)</p>
+                    </article>
+
+                    <article class="kpi-card">
+                        <p class="kpi-label">High-Risk Alerts</p>
+                        <p class="kpi-value" id="highRiskCount">{{ summary.high_risk_alerts }}</p>
+                        <p class="kpi-meta">Potential High risk (synthetic ML)</p>
+                    </article>
+                </section>
+
+                <!-- Two-Column Main Grid -->
+                <section class="workspace-grid">
+                    <!-- Left: Live Nearby Wi-Fi Scan Table -->
+                    <article class="panel panel-wide" id="scannerPanel">
+                        <div class="panel-header">
+                            <div>
+                                <h3 class="panel-title">Nearby Wi-Fi Networks</h3>
+                                <p class="panel-subtitle">
+                                    Last scan: <span id="lastScanText">{{ summary.last_scan }}</span>
+                                    &bull; Interface: <span id="interfaceText">{{ summary.interface }}</span>
+                                </p>
+                            </div>
+                            <div class="panel-actions">
+                                <button type="button" class="btn btn-primary" id="scanBtn">
+                                    Scan Wi-Fi
+                                </button>
+                                <button type="button" class="btn btn-outline" id="refreshBtn">
+                                    Refresh
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>SSID</th>
+                                        <th>BSSID</th>
+                                        <th>Signal</th>
+                                        <th>Encryption</th>
+                                        <th>Channel</th>
+                                        <th>Indicators</th>
+                                        <th>Risk</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="networksTableBody">
+                                    {% if networks %}
+                                        {% for net in networks %}
+                                        <tr>
+                                            <td>
+                                                <span class="ssid-name">{{ net.display_ssid }}</span>
+                                                {% if net.is_hidden %}
+                                                <span class="tag-hidden">Hidden</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="mono-text">{{ net.bssid }}</td>
+                                            <td>
+                                                <div class="signal-cell">
+                                                    {% if net.signal_percent is not none %}
+                                                    <div class="signal-bar" aria-hidden="true">
+                                                        <span
+                                                            class="signal-fill {% if net.signal_percent >= 70 %}signal-strong{% elif net.signal_percent >= 40 %}signal-medium{% else %}signal-weak{% endif %}"
+                                                            style="width: {{ net.signal_percent }}%;"
+                                                        ></span>
+                                                    </div>
+                                                    {% endif %}
+                                                    <span>{{ net.signal_display }}</span>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div>{{ net.encryption_display }}</div>
+                                                <div class="security-tier">{{ net.security_tier }}</div>
+                                            </td>
+                                            <td>{{ net.channel_display }}</td>
+                                            <td>
+                                                {% if net.indicators %}
+                                                    <div class="indicator-list">
+                                                    {% for ind in net.indicators %}
+                                                        <span
+                                                            class="indicator-badge ind-{{ ind.severity }}"
+                                                            title="{{ ind.detail }}"
+                                                        >{{ ind.label }}</span>
+                                                    {% endfor %}
+                                                    </div>
+                                                {% else %}
+                                                    <span class="indicator-badge ind-clear">No issues noted</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% if net.risk %}
+                                                    <span
+                                                        class="risk-badge risk-{{ net.risk.level | lower }}"
+                                                        title="{{ net.risk.reasons | join(' | ') }}"
+                                                    >{{ net.risk.level }} ({{ net.risk.confidence_percent }}%)</span>
+                                                {% else %}
+                                                    <span class="tag-pending">Unavailable</span>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    {% elif has_scanned %}
+                                        <tr class="empty-row">
+                                            <td colspan="7">
+                                                <div class="empty-state">
+                                                    <p class="empty-title">No nearby Wi-Fi networks found</p>
+                                                    <p class="empty-subtitle">
+                                                        The Windows WLAN scan completed successfully, but reported 0 visible networks.
+                                                        Click <strong>Refresh</strong> to scan again.
+                                                    </p>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% else %}
+                                        <tr class="empty-row">
+                                            <td colspan="7">
+                                                <div class="empty-state">
+                                                    <p class="empty-title">No scan performed yet</p>
+                                                    <p class="empty-subtitle">
+                                                        Click <strong>Scan Wi-Fi</strong> above to fetch real nearby networks
+                                                        from your Windows wireless adapter.
+                                                    </p>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% endif %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="table-note">
+                            Source: Windows <code>netsh wlan show networks mode=bssid</code>.
+                            Note: Windows may briefly cache nearby networks between rescans.
+                        </p>
+                    </article>
+
+                    <!-- Right: Module Progress Roadmap -->
+                    <article class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <h3 class="panel-title">Development Roadmap</h3>
+                                <p class="panel-subtitle">{{ completed_count }} of {{ modules|length }} modules implemented</p>
+                            </div>
+                        </div>
+
+                        <ul class="roadmap-list">
+                            {% for mod in modules %}
+                            <li class="roadmap-item {% if mod.status == 'active' %}is-active{% endif %}">
+                                <div class="roadmap-top">
+                                    <span class="roadmap-name">M{{ mod.number }}: {{ mod.name }}</span>
+                                    <span class="badge {% if mod.status == 'active' %}badge-active{% else %}badge-planned{% endif %}">
+                                        {{ mod.status_label }}
+                                    </span>
+                                </div>
+                                <p class="roadmap-desc">{{ mod.description }}</p>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </article>
+                </section>
+
+                <!-- Module 3: Wi-Fi Security Analysis Panel -->
+                <section class="analysis-grid" id="analysisPanel" aria-label="Wi-Fi Security Analysis">
+                    <article class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <h3 class="panel-title">Security Characteristics Breakdown</h3>
+                                <p class="panel-subtitle">Comparison of detected encryption protocols</p>
+                            </div>
+                        </div>
+                        <div class="panel-body" id="securityBreakdownBody">
+                            {% if analysis and analysis.security_breakdown %}
+                                <ul class="breakdown-list">
+                                    {% for row in analysis.security_breakdown %}
+                                    <li class="breakdown-row">
+                                        <span class="breakdown-tier">{{ row.tier }}</span>
+                                        <span class="breakdown-count">{{ row.count }}</span>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                                <p class="analysis-footnote" id="analysisBreakdownMeta">
+                                    Suspicious: {{ analysis.suspicious_count }} &bull;
+                                    Caution: {{ analysis.caution_count }} &bull;
+                                    Info notes: {{ analysis.info_count }}
+                                </p>
+                                <p class="analysis-subnote">
+                                    Suspicious Indicators KPI counts only <strong>suspicious</strong> items.
+                                    Open/unsecured networks are tracked separately.
+                                </p>
+                            {% else %}
+                                <p class="empty-subtitle">Run a Wi-Fi scan to compare encryption types across nearby networks.</p>
+                            {% endif %}
+                        </div>
+                    </article>
+
+                    <article class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <h3 class="panel-title">Duplicate SSID Comparison</h3>
+                                <p class="panel-subtitle">Multiple unique BSSIDs sharing a network name</p>
+                            </div>
+                        </div>
+                        <div class="panel-body" id="duplicateSsidsBody">
+                            {% if analysis %}
+                                {% if analysis.duplicate_groups %}
+                                    <div class="duplicate-list">
+                                        {% for grp in analysis.duplicate_groups %}
+                                        <div class="duplicate-card dup-{{ grp.severity }}">
+                                            <div class="duplicate-top">
+                                                <span class="ssid-name">{{ grp.ssid }}</span>
+                                                <span class="indicator-badge ind-{{ grp.severity }}">{{ grp.ap_count }} APs</span>
+                                            </div>
+                                            <p class="duplicate-meta">
+                                                Security: {{ grp.security_variants | join(', ') }}
+                                                {% if grp.bands %} &bull; Bands: {{ grp.bands | join(', ') }}{% endif %}
+                                                {% if grp.channels %} &bull; Channels: {{ grp.channels | join(', ') }}{% endif %}
+                                            </p>
+                                            <p class="duplicate-assessment">{{ grp.assessment }}</p>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    <p class="empty-subtitle">No duplicate SSIDs detected in the latest scan.</p>
+                                {% endif %}
+                                <p class="analysis-footnote">{{ analysis.note }}</p>
+                            {% else %}
+                                <p class="empty-subtitle">
+                                    Run a Wi-Fi scan to check for duplicate SSIDs. Remember: duplicate SSIDs alone
+                                    are not confirmed attacks (mesh/dual-band routers commonly share an SSID).
+                                </p>
+                            {% endif %}
+                        </div>
+                    </article>
+                </section>
+
+                <!-- Module 4: Wi-Fi Fingerprint Storage and Comparison Panel -->
+                <section class="panel" id="fingerprintPanel" aria-label="Wi-Fi Fingerprint Storage and Comparison">
+                    <div class="panel-header">
+                        <div>
+                            <h3 class="panel-title">Wi-Fi Fingerprint Storage &amp; Comparison (SQLite)</h3>
+                            <p class="panel-subtitle">
+                                Tracks previous observations by BSSID and highlights unexpected changes
+                            </p>
+                        </div>
+                        <span class="badge badge-active">SQLite Active</span>
+                    </div>
+
+                    <div class="panel-body">
+                        <div class="fp-stats-grid">
+                            <div class="fp-stat">
+                                <p class="fp-stat-label">Stored Scans</p>
+                                <p class="fp-stat-value" id="fpTotalScans">{{ fp_overview.total_stored_scans }}</p>
+                            </div>
+                            <div class="fp-stat">
+                                <p class="fp-stat-label">Unique BSSIDs</p>
+                                <p class="fp-stat-value" id="fpUniqueBssids">{{ fp_overview.unique_bssids }}</p>
+                            </div>
+                            <div class="fp-stat">
+                                <p class="fp-stat-label">Total Observations</p>
+                                <p class="fp-stat-value" id="fpTotalObservations">{{ fp_overview.total_stored_observations }}</p>
+                            </div>
+                            <div class="fp-stat">
+                                <p class="fp-stat-label">Unexpected Changes (Latest)</p>
+                                <p class="fp-stat-value" id="fpUnexpectedCount">
+                                    {% if fingerprint_summary is not none %}{{ fingerprint_summary.unexpected_change_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="analysis-grid fp-inner-grid">
+                            <div>
+                                <h4 class="fp-subheading">Latest Scan vs. Previous Observations</h4>
+                                <div id="fpComparisonBody">
+                                    {% if fingerprint_summary %}
+                                        <div class="fp-summary-pills">
+                                            <span class="fp-badge fp-unexpected">Unexpected: {{ fingerprint_summary.unexpected_change_count }}</span>
+                                            <span class="fp-badge fp-info">Info / New BSSID: {{ fingerprint_summary.info_change_count }}</span>
+                                            <span class="fp-badge fp-normal">Normal (Signal/Ch): {{ fingerprint_summary.normal_change_count }}</span>
+                                            <span class="fp-badge fp-baseline">First Seen: {{ fingerprint_summary.baseline_count }}</span>
+                                            <span class="fp-badge fp-unchanged">Unchanged: {{ fingerprint_summary.unchanged_count }}</span>
+                                        </div>
+                                        {% if fingerprint_summary.changes %}
+                                            <div class="fp-change-list">
+                                                {% for ch in fingerprint_summary.changes %}
+                                                <div class="fp-change-card fp-cat-{{ ch.category }}">
+                                                    <div class="duplicate-top">
+                                                        <span class="ssid-name">{{ ch.ssid }} <span class="mono-text">({{ ch.bssid }})</span></span>
+                                                        <span class="fp-badge fp-cat-badge-{{ ch.category }}">{{ ch.label }}</span>
+                                                    </div>
+                                                    <p class="duplicate-meta">
+                                                        {{ ch.previous }} &rarr; {{ ch.current }}
+                                                        {% if ch.previous_scan_time %} &bull; Prev: {{ ch.previous_scan_time }}{% endif %}
+                                                    </p>
+                                                    <p class="duplicate-assessment">{{ ch.detail }}</p>
+                                                </div>
+                                                {% endfor %}
+                                            </div>
+                                        {% else %}
+                                            <p class="empty-subtitle fp-empty-inline">
+                                                No differences recorded for this scan (baseline saved or identical to previous observation).
+                                            </p>
+                                        {% endif %}
+                                    {% else %}
+                                        <p class="empty-subtitle fp-empty-inline">
+                                            Click <strong>Scan Wi-Fi</strong> to save observations and compare against previous SQLite fingerprints.
+                                        </p>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 class="fp-subheading">Stored Access Point Fingerprints</h4>
+                                <div class="table-wrapper fp-table-wrap">
+                                    <table class="data-table fp-compact-table">
+                                        <thead>
+                                            <tr>
+                                                <th>SSID</th>
+                                                <th>BSSID</th>
+                                                <th>Security</th>
+                                                <th>Ch / Band</th>
+                                                <th>Seen</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="fpTableBody">
+                                            {% if fp_overview.fingerprints %}
+                                                {% for fp in fp_overview.fingerprints %}
+                                                <tr>
+                                                    <td><span class="ssid-name">{{ fp.display_ssid }}</span></td>
+                                                    <td class="mono-text">{{ fp.bssid }}</td>
+                                                    <td>{{ fp.security_tier }}</td>
+                                                    <td>{{ fp.channel_display }}</td>
+                                                    <td>{{ fp.observation_count }}&times;</td>
+                                                </tr>
+                                                {% endfor %}
+                                            {% else %}
+                                                <tr class="empty-row">
+                                                    <td colspan="5">
+                                                        <p class="empty-subtitle fp-empty-inline">No fingerprints stored in SQLite yet.</p>
+                                                    </td>
+                                                </tr>
+                                            {% endif %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="analysis-footnote">{{ fp_overview.note }}</p>
+                    </div>
+                </section>
+
+                <!-- Module 5: AI-Based Risk Classification Panel -->
+                <section class="panel" id="riskPanel" aria-label="AI-Based Risk Classification">
+                    <div class="panel-header">
+                        <div>
+                            <h3 class="panel-title">AI-Based Risk Classification (Random Forest)</h3>
+                            <p class="panel-subtitle">
+                                Classifies potential risk as Low, Medium, or High with human-readable reasons
+                            </p>
+                        </div>
+                        <span class="badge badge-synthetic">Synthetic Demo Data</span>
+                    </div>
+
+                    <div class="panel-body">
+                        <div class="synthetic-banner">
+                            <strong>Training Data Notice:</strong>
+                            {{ model_info.data_source }}.
+                            {{ model_info.disclaimer }}
+                        </div>
+
+                        <div class="risk-summary-grid">
+                            <div class="fp-stat risk-stat-low">
+                                <p class="fp-stat-label">Low Risk</p>
+                                <p class="fp-stat-value" id="riskLowCount">
+                                    {% if risk_summary is not none %}{{ risk_summary.low_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat risk-stat-medium">
+                                <p class="fp-stat-label">Medium Risk</p>
+                                <p class="fp-stat-value" id="riskMediumCount">
+                                    {% if risk_summary is not none %}{{ risk_summary.medium_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat risk-stat-high">
+                                <p class="fp-stat-label">High Risk</p>
+                                <p class="fp-stat-value" id="riskHighCount">
+                                    {% if risk_summary is not none %}{{ risk_summary.high_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat">
+                                <p class="fp-stat-label">Synthetic Holdout Accuracy</p>
+                                <p class="fp-stat-value">{{ (model_info.synthetic_holdout_accuracy * 100) | round(1) }}%</p>
+                                <p class="kpi-meta">Synthetic only ({{ model_info.test_samples }} test rows)</p>
+                            </div>
+                        </div>
+
+                        <div class="analysis-grid">
+                            <div>
+                                <h4 class="fp-subheading">Prediction Reasons (Latest Scan)</h4>
+                                <div id="riskPredictionsBody">
+                                    {% if networks %}
+                                        <div class="fp-change-list">
+                                            {% for net in networks %}
+                                                {% if net.risk %}
+                                                <div class="risk-reason-card risk-border-{{ net.risk.level | lower }}">
+                                                    <div class="duplicate-top">
+                                                        <span class="ssid-name">{{ net.display_ssid }} <span class="mono-text">({{ net.bssid }})</span></span>
+                                                        <span class="risk-badge risk-{{ net.risk.level | lower }}">{{ net.risk.level }} ({{ net.risk.confidence_percent }}%)</span>
+                                                    </div>
+                                                    <p class="duplicate-meta">
+                                                        Probabilities:
+                                                        Low {{ net.risk.probabilities.Low }}% &bull;
+                                                        Medium {{ net.risk.probabilities.Medium }}% &bull;
+                                                        High {{ net.risk.probabilities.High }}%
+                                                    </p>
+                                                    <ul class="risk-reason-list">
+                                                        {% for reason in net.risk.reasons %}
+                                                        <li>{{ reason }}</li>
+                                                        {% endfor %}
+                                                    </ul>
+                                                </div>
+                                                {% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <p class="empty-subtitle fp-empty-inline">
+                                            Click <strong>Scan Wi-Fi</strong> to classify nearby networks and view the reasons behind each prediction.
+                                        </p>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 class="fp-subheading">Model Input Features &amp; Importance</h4>
+                                <p class="duplicate-meta" style="margin-bottom: 10px;">
+                                    {{ model_info.algorithm }} &bull;
+                                    Trained on {{ model_info.training_samples }} synthetic samples ({{ model_info.trained_at }})
+                                </p>
+                                <ul class="breakdown-list">
+                                    {% for feat in model_info.feature_importances %}
+                                    <li class="feature-row">
+                                        <div class="feature-top">
+                                            <span class="mono-text">{{ feat.feature }}</span>
+                                            <span class="breakdown-count">{{ (feat.importance * 100) | round(1) }}%</span>
+                                        </div>
+                                        <div class="feature-bar-track" aria-hidden="true">
+                                            <span class="feature-bar-fill" style="width: {{ (feat.importance * 100) | round(1) }}%;"></span>
+                                        </div>
+                                        <p class="feature-desc">{{ feat.description }}</p>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Module 6: Alerts and Safety Recommendations Panel -->
+                <section class="panel" id="alertsPanel" aria-label="Alerts and Safety Recommendations">
+                    <div class="panel-header">
+                        <div>
+                            <h3 class="panel-title">Alerts &amp; Safety Recommendations</h3>
+                            <p class="panel-subtitle">
+                                Warnings (not confirmed attacks), tailored safety advice, and scan history summary
+                            </p>
+                        </div>
+                        <span class="badge badge-active">Module 6 Active</span>
+                    </div>
+
+                    <div class="panel-body">
+                        <div class="risk-summary-grid">
+                            <div class="fp-stat risk-stat-high">
+                                <p class="fp-stat-label">High Risk Alerts</p>
+                                <p class="fp-stat-value" id="alertHighCount">
+                                    {% if alerts_data %}{{ alerts_data.summary.high_risk_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat risk-stat-medium">
+                                <p class="fp-stat-label">Caution Alerts</p>
+                                <p class="fp-stat-value" id="alertCautionCount">
+                                    {% if alerts_data %}{{ alerts_data.summary.caution_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat alert-stat-info">
+                                <p class="fp-stat-label">Info Notices</p>
+                                <p class="fp-stat-value" id="alertInfoCount">
+                                    {% if alerts_data %}{{ alerts_data.summary.info_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat">
+                                <p class="fp-stat-label">Total Alerts (Latest)</p>
+                                <p class="fp-stat-value" id="alertTotalCount">
+                                    {% if alerts_data %}{{ alerts_data.summary.total_alerts }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="analysis-grid">
+                            <div>
+                                <h4 class="fp-subheading">Active Alerts &amp; Recommended Actions</h4>
+                                <div id="alertsListBody">
+                                    {% if alerts_data and alerts_data.alerts %}
+                                        <div class="fp-change-list">
+                                            {% for alert in alerts_data.alerts %}
+                                            <div class="alert-card alert-border-{{ alert.severity_key }}">
+                                                <div class="duplicate-top">
+                                                    <span class="ssid-name">{{ alert.title }}</span>
+                                                    <div class="alert-badges">
+                                                        {% if alert.is_synthetic_ml %}
+                                                        <span class="badge badge-synthetic">Synthetic ML</span>
+                                                        {% endif %}
+                                                        <span class="alert-badge alert-{{ alert.severity_key }}">{{ alert.severity }}</span>
+                                                    </div>
+                                                </div>
+                                                <p class="duplicate-meta">
+                                                    Network: <strong>{{ alert.ssid }}</strong>
+                                                    {% if alert.bssid and alert.bssid != '—' %}
+                                                    (<span class="mono-text">{{ alert.bssid }}</span>)
+                                                    {% endif %}
+                                                    &bull; {{ alert.source }}
+                                                    &bull; <em>{{ alert.status_note }}</em>
+                                                </p>
+                                                <p class="alert-reason"><strong>Why:</strong> {{ alert.reason }}</p>
+                                                <p class="alert-rec"><strong>Recommendation:</strong> {{ alert.recommendation }}</p>
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <p class="empty-subtitle fp-empty-inline">
+                                            Click <strong>Scan Wi-Fi</strong> to generate alerts and tailored safety recommendations.
+                                        </p>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 class="fp-subheading">Scan History &amp; Risk Summary (SQLite)</h4>
+                                <p class="duplicate-meta" id="historyRiskTotals" style="margin-bottom: 10px;">
+                                    Cumulative ML totals (synthetic demo model):
+                                    Low {{ fp_overview.history_risk_totals.Low }} &bull;
+                                    Medium {{ fp_overview.history_risk_totals.Medium }} &bull;
+                                    High {{ fp_overview.history_risk_totals.High }}
+                                </p>
+                                <div class="table-wrapper fp-table-wrap">
+                                    <table class="data-table fp-compact-table">
+                                        <thead>
+                                            <tr>
+                                                <th>#</th>
+                                                <th>Scan Time</th>
+                                                <th>Nets</th>
+                                                <th>Open</th>
+                                                <th>Susp.</th>
+                                                <th>ML (L/M/H)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="scanHistoryBody">
+                                            {% if fp_overview.recent_scans %}
+                                                {% for sc in fp_overview.recent_scans %}
+                                                <tr>
+                                                    <td>{{ sc.id }}</td>
+                                                    <td class="mono-text">{{ sc.scan_time }}</td>
+                                                    <td>{{ sc.network_count }}</td>
+                                                    <td>{{ sc.open_count }}</td>
+                                                    <td>{{ sc.suspicious_count }}</td>
+                                                    <td class="mono-text">{{ sc.risk_low_count }}/{{ sc.risk_medium_count }}/{{ sc.risk_high_count }}</td>
+                                                </tr>
+                                                {% endfor %}
+                                            {% else %}
+                                                <tr class="empty-row">
+                                                    <td colspan="6">
+                                                        <p class="empty-subtitle fp-empty-inline">No scan history stored yet.</p>
+                                                    </td>
+                                                </tr>
+                                            {% endif %}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <div class="tips-box">
+                                    <h5 class="tips-title">General Wi-Fi Safety Tips</h5>
+                                    <ul class="risk-reason-list">
+                                        {% for tip in safety_tips %}
+                                        <li>{{ tip }}</li>
+                                        {% endfor %}
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="analysis-footnote">
+                            Warnings are indicators for review—NOT confirmed attacks. This tool does not perform
+                            automatic attack recovery and cannot guarantee network safety. Pre-Module 5 scans in
+                            history display <code>0/0/0</code> for ML counts.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- Module 7: Potential Evil Twin Analysis Panel -->
+                <section class="panel" id="evilTwinPanel" aria-label="Potential Evil Twin Analysis">
+                    <div class="panel-header">
+                        <div>
+                            <h3 class="panel-title">Potential Evil Twin Analysis</h3>
+                            <p class="panel-subtitle">
+                                Correlates duplicate SSIDs, security mismatches, new BSSIDs, and unexpected fingerprint changes
+                            </p>
+                        </div>
+                        <span class="badge badge-active">Module 7 Active</span>
+                    </div>
+
+                    <div class="panel-body">
+                        <div class="risk-summary-grid">
+                            <div class="fp-stat risk-stat-high">
+                                <p class="fp-stat-label">Suspicious</p>
+                                <p class="fp-stat-value" id="etSuspiciousCount">
+                                    {% if evil_twin_data %}{{ evil_twin_data.summary.suspicious_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat risk-stat-medium">
+                                <p class="fp-stat-label">Caution</p>
+                                <p class="fp-stat-value" id="etCautionCount">
+                                    {% if evil_twin_data %}{{ evil_twin_data.summary.caution_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat alert-stat-info">
+                                <p class="fp-stat-label">Info Only</p>
+                                <p class="fp-stat-value" id="etInfoCount">
+                                    {% if evil_twin_data %}{{ evil_twin_data.summary.info_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                            <div class="fp-stat">
+                                <p class="fp-stat-label">No Indicators Noted</p>
+                                <p class="fp-stat-value" id="etNoneCount">
+                                    {% if evil_twin_data %}{{ evil_twin_data.summary.no_indicator_count }}{% else %}—{% endif %}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div id="evilTwinBody">
+                            {% if evil_twin_data and evil_twin_data.assessments %}
+                                <div class="fp-change-list">
+                                    {% for item in evil_twin_data.assessments %}
+                                    <div class="et-card et-border-{{ item.severity_key }}">
+                                        <div class="duplicate-top">
+                                            <span class="ssid-name">
+                                                {{ item.ssid }}
+                                                <span class="mono-text">({{ item.bssid }})</span>
+                                            </span>
+                                            <span class="et-badge et-{{ item.severity_key }}">{{ item.severity }}</span>
+                                        </div>
+                                        <p class="duplicate-meta">
+                                            Security: {{ item.security_display }}
+                                            &bull; Indicators: {{ item.indicator_count }}
+                                            &bull; <em>Potential indicator review only</em>
+                                        </p>
+                                        {% if item.evidence %}
+                                            <div class="indicator-list" style="margin: 6px 0;">
+                                                {% for ev in item.evidence %}
+                                                <span class="indicator-badge ind-{{ ev.category }}" title="{{ ev.detail }}">
+                                                    {{ ev.label }}
+                                                </span>
+                                                {% endfor %}
+                                            </div>
+                                            <ul class="risk-reason-list">
+                                                {% for ev in item.evidence %}
+                                                <li><strong>{{ ev.source }}:</strong> {{ ev.detail }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% endif %}
+                                        <p class="alert-reason"><strong>Assessment:</strong> {{ item.explanation }}</p>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                <p class="empty-subtitle fp-empty-inline">
+                                    Click <strong>Scan Wi-Fi</strong> to evaluate nearby access points for potential Evil Twin indicators.
+                                </p>
+                            {% endif %}
+                        </div>
+
+                        <p class="analysis-footnote">
+                            Duplicate SSIDs, signal fluctuations, channel changes, or a new BSSID alone do NOT confirm an
+                            Evil Twin attack. This module never labels a network as definitively &ldquo;Fake Wi-Fi&rdquo;
+                            or &ldquo;Genuine Wi-Fi&rdquo;, and performs no automatic blocking or recovery.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- Limitations Disclaimer -->
+                <footer class="footer-note">
+                    <p>
+                        <strong>Disclaimer:</strong> {{ app_name }} is an educational college mini-project.
+                        It does not guarantee network safety, does not invent live scan data, and should only
+                        be used on networks you own or have permission to assess.
+                    </p>
+                </footer>
+            </main>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
